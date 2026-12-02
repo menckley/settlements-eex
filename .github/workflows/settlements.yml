@@ -1,20 +1,60 @@
 name: Settlements EEX
 
 on:
+  # Lancement principal : cron-job.org appelle GitHub à 2 h précises (workflow_dispatch).
+  # L'horaire GitHub, souvent en retard de plusieurs heures, ne sert plus que de secours :
+  # s'il passe alors que le rapport du jour a déjà réussi, le garde-fou l'arrête.
   schedule:
-    - cron: "0 2 * * *"        # tous les jours à 02:00
+    - cron: "0 4 * * *"          # secours, 4 h si le lancement de 2 h n'a pas eu lieu ou a échoué
       timezone: "Europe/Paris"   # heure de Paris, été comme hiver
-  workflow_dispatch:             # bouton "Run workflow" pour lancer à la main
+  workflow_dispatch:             # cron-job.org à 2 h, ou bouton « Run workflow »
+    inputs:
+      forcer:
+        description: "Relancer même si le rapport du jour a déjà réussi"
+        type: boolean
+        default: false
 
 permissions:
   contents: read                 # le code n'est que lu ; l'historique est poussé dans le dépôt de données
+  actions: read                  # le garde-fou consulte les runs du jour
 
 concurrency:
   group: settlements-eex
   cancel-in-progress: false
 
 jobs:
+  # Garde-fou : si le rapport du jour a déjà réussi (lancement de 2 h), on ne refait rien.
+  garde:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      deja: ${{ steps.verif.outputs.deja }}
+    steps:
+      - name: Récupérer le garde-fou
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/deja_fait.py
+          sparse-checkout-cone-mode: false
+
+      - name: Déjà fait aujourd'hui ?
+        id: verif
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+          FORCER: ${{ inputs.forcer }}
+        run: |
+          if [ "$FORCER" = "true" ]; then
+            echo "Relance forcée."
+            echo "deja=non" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api "repos/${{ github.repository }}/actions/workflows/settlements.yml/runs?status=success&per_page=30" > runs.json
+          python3 .github/deja_fait.py runs.json
+
   rapport:
+    needs: garde
+    if: needs.garde.outputs.deja != 'oui'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
