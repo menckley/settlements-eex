@@ -9,7 +9,7 @@ Paramètres lus dans les variables d'environnement (Secrets du dépôt GitHub) :
                      stocké) ou "explorer" (affiche les réponses brutes d'EEX).
 
 Contrats suivis (dernière séance, « la veille ») :
-  - Power Base France : Month-Ahead, Cal-27, Cal-28
+  - Power Base France : Month-Ahead et les POWER_YEARS prochaines années civiles (Cal glissants)
   - Gaz naturel TTF et PEG : courbe complète des contrats vérifiés, soit les GAS_MONTHS
     prochains mois (Month-Ahead, M+2…) et les GAS_YEARS prochaines années civiles
     (Cal glissants). Tout est stocké ; l'e-mail n'affiche que le Month-Ahead et les deux
@@ -77,7 +77,7 @@ FORWARDS = {
     "Gaz PEG":           {"commodity": "NATGAS", "area": "PEG", "product": "Base",
                           "month": "G5BM", "year": "G5BY"},
 }
-CALENDARS = [2027, 2028]     # power : années suivies (à faire avancer chaque année)
+POWER_YEARS = 2      # power : Cal+1, Cal+2 (années civiles suivant la séance)
 
 # Gaz (TTF, PEG) : courbe glissante, rien à mettre à jour à la main.
 GAS_MARKETS = ("Gaz TTF", "Gaz PEG")
@@ -194,7 +194,7 @@ def contracts_for(session: date) -> list[Contract]:
         m = next_month(session)
         out.append(Contract(name, "Month-Ahead", f"{MOIS_FR[m.month - 1]} {m.year}", p["commodity"],
                             p["area"], p["product"], p["month"], f"{m:%Y%m}", "Month"))
-        for y in CALENDARS:
+        for y in range(session.year + 1, session.year + 1 + POWER_YEARS):
             out.append(Contract(name, f"Cal-{y % 100}", str(y), p["commodity"], p["area"],
                                 p["product"], p["year"], f"{y}01", "Year"))
     # GO : échéances de janvier strictement postérieures à l'année de la séance
