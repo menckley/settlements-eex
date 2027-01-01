@@ -69,7 +69,7 @@ Fichier `.github/workflows/settlements.yml` :
 | Power Base France | Month-Ahead, Cal-27, Cal-28 | F7BM (mois), F7BY (année) | `commodity=POWER`, `area=FR`, `product=Base` |
 | Gaz TTF | Month-Ahead, M+2 … M+6, Cal+1 … Cal+3 | G3BM, G3BY | `commodity=NATGAS`, `area=TTF` |
 | Gaz PEG | Month-Ahead, M+2 … M+6, Cal+1 … Cal+3 | G5BM, G5BY | `commodity=NATGAS`, `area=PEG` |
-| GO Solaire (EU) | 3 prochaines échéances de janvier | EGOS | `commodity=GO`, `area=EU`, `product=Solar` |
+| GO Solaire (EU) | 3 prochaines échéances de janvier, plus celle de l'année tant qu'elle cote | EGOS | `commodity=GO`, `area=EU`, `product=Solar` |
 | GO Renouvelable (EU) | idem | EGOE | `product=Renewable Power` |
 | GO Hydraulique (EU) | idem | EGOH | `product=Hydro` |
 
@@ -83,7 +83,10 @@ Fichier `.github/workflows/settlements.yml` :
   octobre et `Month-Ahead` en novembre. Il est interrogé une seule fois par lancement (`request_key`), et
   chaque séance de l'historique porte le libellé valable ce jour-là.
 - **Garanties d'origine.** Ce sont les échéances de janvier strictement postérieures à l'année de la séance
-  (`GO_MATURITIES = 3`). Spécification EEX : l'échéance de janvier A couvre la production de mars à décembre de
+  (`GO_MATURITIES = 3`). S'y ajoute l'échéance de janvier de l'année de la séance jusqu'à son dernier jour de
+  négociation inclus (`go_last_trading_day`) : l'antépénultième jour de bourse de janvier, jour où EEX établit le
+  settlement final (27/01/2027). Après ce jour, elle n'est plus suivie. Les jours de bourse sont comptés du lundi
+  au vendredi. Spécification EEX : l'échéance de janvier A couvre la production de mars à décembre de
   l'année A − 1. Le contrat est donc libellé « Prod. A−1 ».
 - **Séance du rapport** (`target_session`). C'est le jour ouvré précédent : lundi pour un mardi, vendredi pour un
   lundi. On peut la fixer à la main avec `DATE_SEANCE`. Les jours fériés ne sont pas traités à part : un
