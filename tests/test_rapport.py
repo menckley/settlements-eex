@@ -44,7 +44,7 @@ def no_pause(monkeypatch):
 
 
 N_GAZ = rs.GAS_MONTHS + rs.GAS_YEARS                       # contrats par marché gazier
-N_TOTAL = 3 + 2 * N_GAZ + 3 * rs.GO_MATURITIES              # power + TTF/PEG + GO
+N_TOTAL = 1 + rs.POWER_YEARS + 2 * N_GAZ + 3 * rs.GO_MATURITIES  # power + TTF/PEG + GO
 
 
 def test_contrats_suivis():
@@ -125,6 +125,16 @@ def test_courbe_gaz_glissante():
     # Passage d'année : la séance de décembre 2026 a M+1 = janvier 2027
     dec = [c for c in rs.contracts_for(date(2026, 12, 15)) if c.marche == "Gaz PEG"]
     assert dec[0].maturity == "202701" and dec[0].short_code == "G5BM"
+
+
+@pytest.mark.parametrize(("session", "cals"), [
+    (date(2026, 12, 15), [("Cal-27", "202701"), ("Cal-28", "202801")]),
+    (date(2027, 1, 4), [("Cal-28", "202801"), ("Cal-29", "202901")]),
+])
+def test_cal_power_glissants(session, cals):
+    power = [c for c in rs.contracts_for(session) if c.marche == "Power Base France"]
+    assert [(c.contrat, c.maturity) for c in power if c.maturity_type == "Year"] == cals
+    assert all(c.short_code == "F7BY" and c.in_report for c in power if c.maturity_type == "Year")
 
 
 def test_mail_inchange_courbe_complete_stockee(monkeypatch, tmp_path):

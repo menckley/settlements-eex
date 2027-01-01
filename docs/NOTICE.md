@@ -66,15 +66,16 @@ Fichier `.github/workflows/settlements.yml` :
 
 | Marché | Contrats | Codes EEX (`shortCode`) | Paramètres |
 |---|---|---|---|
-| Power Base France | Month-Ahead, Cal-27, Cal-28 | F7BM (mois), F7BY (année) | `commodity=POWER`, `area=FR`, `product=Base` |
+| Power Base France | Month-Ahead, Cal+1, Cal+2 | F7BM (mois), F7BY (année) | `commodity=POWER`, `area=FR`, `product=Base` |
 | Gaz TTF | Month-Ahead, M+2 … M+6, Cal+1 … Cal+3 | G3BM, G3BY | `commodity=NATGAS`, `area=TTF` |
 | Gaz PEG | Month-Ahead, M+2 … M+6, Cal+1 … Cal+3 | G5BM, G5BY | `commodity=NATGAS`, `area=PEG` |
 | GO Solaire (EU) | 3 prochaines échéances de janvier | EGOS | `commodity=GO`, `area=EU`, `product=Solar` |
 | GO Renouvelable (EU) | idem | EGOE | `product=Renewable Power` |
 | GO Hydraulique (EU) | idem | EGOH | `product=Hydro` |
 
-- **Month-Ahead** = le mois qui suit la **séance** (`next_month`). Pour le power, les années suivies sont
-  fixées dans `CALENDARS = [2027, 2028]`.
+- **Month-Ahead** = le mois qui suit la **séance** (`next_month`). Pour le power, les Cal sont glissants : les
+  `POWER_YEARS = 2` années civiles qui suivent la séance (`Cal-27`, `Cal-28` pour une séance de 2026 ; `Cal-28`,
+  `Cal-29` pour une séance de 2027).
 - **Courbe gaz (TTF, PEG).** Elle est glissante, donc rien n'est à mettre à jour à la main : les
   `GAS_MONTHS = 6` mois qui suivent la séance (`Month-Ahead`, puis `M+2` … `M+6`) et les `GAS_YEARS = 3`
   années civiles suivantes (`Cal-27`, `Cal-28`, `Cal-29` pour une séance de 2026). Tout est stocké. L'e-mail
@@ -171,8 +172,8 @@ $$\Delta = P_{\text{séance}} - P_{\text{précédente}}, \qquad \Delta\% = \frac
 ## 8. Limites
 
 - **API non documentée** : elle peut changer sans préavis. Le mode `explorer` sert à le diagnostiquer.
-- **Contrats fixes (power).** `CALENDARS = [2027, 2028]` est à faire avancer chaque année. Les codes produits
-  sont relevés sur eex.com.
+- **Contrats fixes (power).** Les années ne sont plus fixes : les Cal glissent avec la séance (§3). Seuls les
+  codes produits restent fixes ; ils sont relevés sur eex.com.
 - **Gaz : contrats non couverts.** Trimestres, saisons, Day-Ahead, week-end et spot n'ont pas encore de code
   vérifié. Ils ne seront ajoutés qu'après avoir relevé sur eex.com la requête exacte (règle : rien n'est supposé).
 - **Historique limité.** L'API ne publie qu'environ 45 jours de séances : l'historique commence au premier
