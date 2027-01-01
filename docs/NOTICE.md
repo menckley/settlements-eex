@@ -47,9 +47,68 @@ flowchart LR
 
 Fichier `.github/workflows/settlements.yml` :
 
-- **Déclenchement.** `cron: "0 5 * * *"` avec `timezone: "Europe/Paris"` (05:00 à Paris), plus le bouton
-  *Run workflow*.
-  `concurrency` empêche deux runs simultanés ; durée maximale 20 minutes.
+### Déclenchement
+
+| Lancement | Heure (Paris) | Événement GitHub | Rôle |
+|---|---|---|---|
+| **cron-job.org** (service externe) | 02:00 | `workflow_dispatch` | lancement principal |
+| Planificateur GitHub : `cron: "0 4 * * *"`, `timezone: "Europe/Paris"` | 04:00 | `schedule` | secours, si celui de 2 h n'a pas eu lieu ou a échoué |
+| Bouton *Run workflow* | à la demande | `workflow_dispatch` | relance manuelle, option `forcer` |
+
+Le planificateur de GitHub peut avoir plusieurs heures de retard, voire ne pas lancer le workflow : d'où
+cron-job.org pour le lancement principal.
+
+**Garde-fou** (job `garde`, script `.github/deja_fait.py`). Avant chaque lancement, quelle qu'en soit l'origine,
+il demande à l'API GitHub les runs réussis de `settlements.yml` :
+
+- si un **autre** run, créé le même jour (heure de Paris), a réussi, le job `rapport` est sauté : pas de second
+  e-mail ;
+- un run en échec ne compte pas : le lancement suivant refait le travail (un second e-mail peut alors partir) ;
+- un e-mail « [INCOMPLET] » n'est pas forcément un échec : si le run est réussi, le secours ne le refait pas ;
+- si le garde-fou échoue lui-même (API GitHub indisponible, par exemple), le job `rapport` ne tourne pas.
+
+**Option `forcer`** (case à cocher de *Run workflow*, décochée par défaut). Elle passe outre le garde-fou. Sans
+elle, une relance manuelle après un run réussi le même jour ne fait rien. À l'inverse, un lancement manuel réussi
+avant 2 h bloque les lancements automatiques du jour.
+
+`concurrency` empêche deux runs simultanés ; durée maximale : 5 minutes pour `garde`, 20 minutes pour `rapport`.
+
+### cron-job.org et son jeton GitHub
+
+Le lancement de 2 h dépend d'un compte [cron-job.org](https://cron-job.org) et d'un jeton GitHub enregistré **chez
+ce service**. Ni l'un ni l'autre n'est dans le dépôt. **Le jeton ne doit jamais être écrit** dans le code, cette
+notice, une issue ou un log.
+
+Pour (re)configurer le lancement :
+
+1. Sur GitHub, *Settings → Developer settings → Personal access tokens → Fine-grained tokens*, créer un jeton :
+   - accès limité au seul dépôt `menckley/settlements-eex` (*Only select repositories*) ;
+   - droit de dépôt **Actions : Read and write**, sans autre droit à ajouter (*Metadata : Read-only* est mis
+     d'office) ;
+   - une date d'expiration, à noter avec un rappel avant l'échéance.
+
+   Ce jeton est distinct de `DATA_REPO_TOKEN` (dépôt de données).
+2. Sur cron-job.org, créer ou modifier la tâche :
+
+   | Réglage | Valeur |
+   |---|---|
+   | URL | `https://api.github.com/repos/menckley/settlements-eex/actions/workflows/settlements.yml/dispatches` |
+   | Horaire | tous les jours à 02:00, fuseau `Europe/Paris` |
+   | Méthode | `POST` |
+   | En-tête `Authorization` | `Bearer <jeton>` |
+   | En-tête `Accept` | `application/vnd.github+json` |
+   | En-tête `Content-Type` | `application/json` |
+   | Corps | `{"ref":"main"}` (sans `forcer`, pour que le garde-fou reste actif) |
+
+3. Activer la notification d'échec de la tâche.
+4. Lancer un essai depuis cron-job.org : réponse 2xx (204 ou 200), et un nouveau run `workflow_dispatch` apparaît
+   dans l'onglet *Actions*. Si le rapport du jour a déjà réussi, son job `rapport` est sauté : c'est normal.
+
+**Si le jeton expire ou est révoqué**, GitHub refuse l'appel (HTTP 401) et aucun run n'est créé : GitHub n'a donc
+aucun échec à signaler. Seul le secours de 4 h reste, avec les retards possibles du planificateur GitHub.
+
+### Job `rapport`
+
 - **Étapes :**
   0. Récupération du code, puis du dépôt de données dans `data/` (secret `DATA_REPO_TOKEN`, jeton GitHub
      *fine-grained* avec *Contents : Read and write* sur `menckley/settlements-eex-data`).
@@ -164,7 +223,13 @@ $$\Delta = P_{\text{séance}} - P_{\text{précédente}}, \qquad \Delta\% = \frac
 | `python rapport_settlements.py` | mode `envoi` : collecte, stockage, e-mail |
 | `MODE=apercu python rapport_settlements.py` | collecte et aperçu du mail dans `apercu_email.html` ; ni envoi ni stockage |
 | `MODE=explorer python rapport_settlements.py` | affiche les réponses brutes d'EEX pour chaque contrat (diagnostic) ; rien n'est écrit |
-| `python -m pytest` | tests hors ligne (`tests/test_rapport.py`) |
+| `python -m pytest` | tests hors ligne des trois fichiers de `tests/` (après `pip install -r requirements-dev.txt`) |
+
+| Fichier de tests | Ce qu'il vérifie |
+|---|---|
+| `tests/test_rapport.py` | contrats suivis, lecture des réponses EEX, collecte, historique (`upsert`), e-mail, codes de sortie |
+| `tests/test_signaux.py` | signaux, spreads et courbe TTF (`signaux.py`), et leur branchement optionnel |
+| `tests/test_workflow_securite.py` | le jeton du dépôt de données ne persiste pas dans le workflow et n'est fourni qu'à l'étape de publication |
 
 ---
 
