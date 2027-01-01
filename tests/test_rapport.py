@@ -24,13 +24,13 @@ class Resp:
         return self._body
 
 
-def fake_get(missing=(), wrong_contract=False, calls=None):
+def fake_get(missing=(), wrong_contract=False, calls=None, seances=SEANCES):
     def get(url, params, headers, timeout):
         code, mat = params["shortCode"], int(params["maturity"])
         if calls is not None:
             calls.append((code, mat))
         base = 2.0 if params["commodity"] == "GO" else 150.0
-        dates = SEANCES[:-1] if (code, mat) in missing else SEANCES
+        dates = seances[:-1] if (code, mat) in missing else seances
         rows = [[code, mat, d, None, 0, 0, None, None, base + i / 10] for i, d in enumerate(dates)]
         if wrong_contract:
             rows[0][1] = mat + 1
@@ -55,6 +55,43 @@ def test_contrats_suivis():
     assert egos == {("202701", "Prod. 2026"), ("202801", "Prod. 2027"), ("202901", "Prod. 2028")}
     p = next(c for c in cs if c.short_code == "EGOE").params(date(2026, 10, 12), date(2026, 10, 16))
     assert (p["product"], p["area"], p["maturityType"], p["maturity"]) == ("Renewable Power", "EU", "Month", "202701")
+
+
+@pytest.mark.parametrize("session, cotee", [
+    (date(2027, 1, 1), True),
+    (date(2027, 1, 15), True),
+    (date(2027, 1, 27), True),    # dernier jour de négociation
+    (date(2027, 1, 28), False),
+])
+def test_go_echeance_de_janvier_en_cours(session, cotee):
+    go = [c for c in rs.contracts_for(session) if c.commodity == "GO"]
+    attendues = [("202801", "Prod. 2027", "janv. 2028"), ("202901", "Prod. 2028", "janv. 2029"),
+                 ("203001", "Prod. 2029", "janv. 2030")]
+    if cotee:
+        attendues.insert(0, ("202701", "Prod. 2026", "janv. 2027"))
+    for code in ("EGOS", "EGOE", "EGOH"):
+        assert [(c.maturity, c.contrat, c.echeance) for c in go if c.short_code == code] == attendues
+
+
+@pytest.mark.parametrize("year, jour", [
+    (2027, date(2027, 1, 27)),    # le 31 est un dimanche
+    (2028, date(2028, 1, 27)),    # le 31 est un lundi
+    (2030, date(2030, 1, 29)),    # le 31 est un jeudi
+])
+def test_go_dernier_jour_de_negociation(year, jour):
+    assert rs.go_last_trading_day(year) == jour
+
+
+def test_go_echeance_en_cours_stockee_jusqu_au_dernier_jour(monkeypatch):
+    monkeypatch.setattr(rs.requests, "get", fake_get(seances=["2027-01-26", "2027-01-27", "2027-01-28"]))
+    history, fetched = rs.fetch_window(date(2027, 1, 29))
+    stored = {r["session"] for r in history if r["short_code"] == "EGOS" and r["maturity"] == "202701"}
+    assert stored == {date(2027, 1, 26), date(2027, 1, 27)}
+    rows, errors = rs.report_rows(date(2027, 1, 27), fetched)
+    last = next(r for r in rows if r["short_code"] == "EGOS" and r["maturity"] == "202701")
+    assert errors == [] and (last["settlement"], last["prix_prec"]) == (2.1, 2.0)
+    rows, errors = rs.report_rows(date(2027, 1, 28), fetched)
+    assert errors == [] and not [r for r in rows if r["commodity"] == "GO" and r["maturity"] == "202701"]
 
 
 def test_historique_complet_en_un_lancement(monkeypatch, tmp_path):

@@ -15,8 +15,10 @@ Contrats suivis (dernière séance, « la veille ») :
     (Cal glissants). Tout est stocké ; l'e-mail n'affiche que le Month-Ahead et les deux
     premiers Cal, comme pour le power.
   - Garanties d'origine européennes (futures EEX) : solaire, renouvelable, hydraulique,
-    sur les GO_MATURITIES prochaines échéances de janvier. L'échéance de janvier A
-    couvre la production de mars à décembre de l'année A-1 (spécification EEX).
+    sur les GO_MATURITIES prochaines échéances de janvier, plus celle de l'année en cours
+    jusqu'à son dernier jour de négociation (antépénultième jour de bourse de janvier).
+    L'échéance de janvier A couvre la production de mars à décembre de l'année A-1
+    (spécification EEX).
 
 Historique : tous les settlements sont stockés dans un seul fichier, data/settlements.csv
 (une ligne par séance et par contrat). À chaque lancement, chaque contrat est interrogé sur les
@@ -90,7 +92,7 @@ GUARANTEES_OF_ORIGIN = {
     "GO Renouvelable (EU)": {"commodity": "GO", "area": "EU", "product": "Renewable Power", "code": "EGOE"},
     "GO Hydraulique (EU)":  {"commodity": "GO", "area": "EU", "product": "Hydro", "code": "EGOH"},
 }
-GO_MATURITIES = 3     # échéances de janvier suivies, à partir de la première après la séance
+GO_MATURITIES = 3     # échéances de janvier suivies après l'année de la séance
 
 API_URL = "https://api.eex-group.com/pub/market-data/table-data"
 PAUSE = 1.0           # secondes entre deux requêtes (limite de débit EEX)
@@ -176,6 +178,15 @@ def month_label(k: int) -> str:
     return "Month-Ahead" if k == 1 else f"M+{k}"
 
 
+def go_last_trading_day(year: int) -> date:
+    """Dernier jour de négociation de l'échéance GO de janvier `year` : antépénultième jour de bourse du mois.
+
+    Les jours de bourse sont ici les jours du lundi au vendredi (aucun férié en fin de janvier).
+    """
+    weekdays = [d for d in (date(year, 1, n) for n in range(1, 32)) if d.weekday() < 5]
+    return weekdays[-3]
+
+
 def contracts_for(session: date) -> list[Contract]:
     out = []
     for name, p in FORWARDS.items():
@@ -197,9 +208,10 @@ def contracts_for(session: date) -> list[Contract]:
         for y in range(session.year + 1, session.year + 1 + POWER_YEARS):
             out.append(Contract(name, f"Cal-{y % 100}", str(y), p["commodity"], p["area"],
                                 p["product"], p["year"], f"{y}01", "Year"))
-    # GO : échéances de janvier strictement postérieures à l'année de la séance
+    # GO : échéances de janvier après l'année de la séance, plus celle de l'année tant qu'elle cote
+    first_go = session.year if session <= go_last_trading_day(session.year) else session.year + 1
     for name, p in GUARANTEES_OF_ORIGIN.items():
-        for y in range(session.year + 1, session.year + 1 + GO_MATURITIES):
+        for y in range(first_go, session.year + 1 + GO_MATURITIES):
             out.append(Contract(name, f"Prod. {y - 1}", f"janv. {y}", p["commodity"], p["area"],
                                 p["product"], p["code"], f"{y}01", "Month"))
     return out
@@ -263,7 +275,7 @@ def fetch_window(today: date) -> tuple[list[dict], dict]:
 
     Renvoie (lignes d'historique à stocker, détail par contrat). Pour chaque séance de la
     fenêtre, on retient les contrats suivis ce jour-là : Month-Ahead du mois suivant la séance,
-    Cal suivis, GO des échéances postérieures à l'année de la séance.
+    Cal suivis, GO des échéances encore cotées ce jour-là.
     """
     start = today - timedelta(days=HISTORY_DAYS)
     sessions = [start + timedelta(days=i) for i in range((today - start).days)
